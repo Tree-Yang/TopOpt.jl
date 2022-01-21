@@ -33,14 +33,15 @@ function visualize(
     exagg_range=10.0,
     default_element_linewidth_scale=6.0,
     element_linewidth_range=10.0,
-)
+) where {xdim, T}
     ndim = getdim(problem)
     ncells = Ferrite.getncells(problem)
     nnodes = Ferrite.getnnodes(problem)
+    u = u===undef ? zeros(T, xdim * nnodes) : u
 
     fig = Figure() #resolution = (1200, 800)
 
-    if topology !== nothing
+    if topology !== undef
         @assert(ncells == length(topology))
         a = reshape([topology topology]', 2 * ncells)
         # a ./= maximum(a)
@@ -75,13 +76,8 @@ function visualize(
         # ax1.aspect = AxisAspect(1)
         ax1.aspect = DataAspect()
     else
-        # https://jkrumbiegel.github.io/MakieLayout.jl/v0.3/layoutables/#LScene-1
-        # https://makie.juliaplots.org/stable/cameras.html#D-Camera
-        # ax1 = layout[1, 1] = LScene(scene, camera = cam3d!, raw = false)
-        ax1 = LScene(fig[1, 1]; scenekw=(camera=cam3d!, raw=false), height=750)
+        ax1 = LScene(fig[1, 1]; scenekw=(camera=cam3d!, raw=false)) #, height=750)
     end
-    # TODO show the ground mesh in another Axis https://makie.juliaplots.org/stable/makielayout/grids.html
-    # ax1.title = "Truss TopOpt result"
 
     # sl1 = layout[2, 1] = LSlider(scene, range = 0.01:0.01:10, startvalue = 1.0)
     lsgrid = labelslidergrid!(
@@ -159,10 +155,4 @@ function visualize(
         linewidth=vector_linewidth,
     )
     return fig
-end
-
-function visualize(problem::TrussProblem{xdim,T}; kwargs...) where {xdim,T}
-    nnodes = Ferrite.getnnodes(problem)
-    u = zeros(T, xdim * nnodes)
-    return visualize(problem, u; kwargs...)
 end

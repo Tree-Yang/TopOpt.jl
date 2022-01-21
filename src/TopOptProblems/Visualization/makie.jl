@@ -69,9 +69,9 @@ end
 
 ################################
 
-function _visualize(
-    problem::StiffnessTopOptProblem{dim,TT},
-    u;
+function visualize(
+    problem::StiffnessTopOptProblem{dim,T};
+    u=undef,
     topology=undef,
     cloaddict=undef,
     undeformed_mesh_color=(:black, 1.0),
@@ -83,44 +83,28 @@ function _visualize(
     scale_range=1.0,
     default_exagg_scale=1.0,
     exagg_range=1.0,
-) where {dim,TT}
+) where {dim,T}
     mesh = problem.ch.dh.grid
-    T = eltype(u)
-    nnodes = length(mesh.nodes)
+    node_dofs = problem.metadata.node_dofs
+    nnodes = Ferrite.getnnodes(mesh)
+
+    u = u===undef ? zeros(T, dim, nnodes) : reshape(u[node_dofs], dim, nnodes)
+    cloaddict = cloaddict===undef ? getcloaddict(problem) : cloaddict
 
     mesh_cells = mesh.cells
     nodes = mesh.nodes
     topology = topology == undef ? ones(T, length(mesh_cells)) : topology
 
     # * initialize the makie scene
-    fig = Figure(resolution=(1200, 800))
+    fig = Figure() # resolution=(800, 800)
 
     #TODO make this work without creating a Node
     if dim == 2
-        # mesh_cells = mesh.cells[Bool.(round.(Int, topology))]
-        # we need to assign a color to each vertice
-        node_alphas = zeros(T, nnodes)
-        for i in 1:nnodes
-            for (cellid, _) in problem.metadata.node_cells[i]
-                node_alphas[i] += topology[cellid]
-            end
-            node_alphas[i] /= length(problem.metadata.node_cells[i])
-        end
-        undeformed_mesh_color = [(undeformed_mesh_color[1],t) for t in node_alphas]
-        deformed_mesh_color = [(deformed_mesh_color[1],t) for t in node_alphas]
-
-        nodes = Vector{Ferrite.Node}(undef, nnodes)
-        for (i, node) in enumerate(mesh.nodes)
-            nodes[i] = Ferrite.Node((node.x[1], node.x[2], zero(T)))
-        end
-        u = [u; zeros(T, 1, nnodes)]
-
         ax1 = Axis(fig[1, 1])
         # tightlimits!(ax1)
         # ax1.aspect = AxisAspect(1)
         ax1.aspect = DataAspect()
     else
-
         # https://jkrumbiegel.github.io/MakieLayout.jl/v0.3/layoutables/#LScene-1
         # https://makie.juliaplots.org/stable/cameras.html#D-Camera
         # ax1 = layout[1, 1] = LScene(scene, camera = cam3d!, raw = false)
@@ -149,17 +133,27 @@ function _visualize(
 
     # * undeformed mesh
     if dim == 2
-        # vector of polygons
+        # mesh_cells = mesh.cells[Bool.(round.(Int, topology))]
+        # we need to assign a color to each vertice
+        node_alphas = zeros(T, nnodes)
+        for i in 1:nnodes
+            for (cellid, _) in problem.metadata.node_cells[i]
+                node_alphas[i] += topology[cellid]
+            end
+            node_alphas[i] /= length(problem.metadata.node_cells[i])
+        end
+        undeformed_mesh_color = [(undeformed_mesh_color[1],t) for t in node_alphas]
+        deformed_mesh_color = [(deformed_mesh_color[1],t) for t in node_alphas]
+
+        nodes = Vector{Ferrite.Node}(undef, nnodes)
+        for (i, node) in enumerate(mesh.nodes)
+            nodes[i] = Ferrite.Node((node.x[1], node.x[2], zero(T)))
+        end
+        u = [u; zeros(T, 1, nnodes)]
+
+        # * vector of polygons
         ps = [Polygon([Point2f0(nodes[nid].x[1], nodes[nid].x[2]) for nid in cell.nodes]) for cell in mesh_cells]
         Makie.poly!(ps, color = [(undeformed_mesh_color[1],t) for t in topology])
-
-        # iT = eltype(mesh_cells[1].nodes)
-        # node_per_cell = length(mesh_cells[1].nodes)
-        # cell_indices = zeros(iT, length(mesh_cells), node_per_cell)
-        # for (i, cell) in enumerate(mesh_cells)
-        #     cell_indices[i,:] = [nid for nid in cell.nodes]
-        # end
-        # Makie.poly!(Point2f0.([n.x for n in nodes]), cell_indices, color = [(undeformed_mesh_color[1],t) for t in topology])
     else
         Makie.mesh!(ax1, nodes, mesh_cells; color=undeformed_mesh_color, shading=false)
     end
@@ -230,32 +224,4 @@ function _visualize(
     end
 
     return fig
-end
-
-"""
-draw problem's initial grid with a given displacement vector `u`
-"""
-function visualize(
-    problem::StiffnessTopOptProblem{dim,T}, u::AbstractVector; kwargs...
-) where {dim,T}
-    mesh = problem.ch.dh.grid
-    node_dofs = problem.metadata.node_dofs
-    nnodes = Ferrite.getnnodes(mesh)
-    if u === undef
-        node_displacements = zeros(T, dim, nnodes)
-    else
-        node_displacements = reshape(u[node_dofs], dim, nnodes)
-    end
-    cloaddict = getcloaddict(problem)
-    return _visualize(
-        problem, node_displacements; topology=undef, cloaddict=cloaddict, kwargs...
-    )
-end
-
-function visualize(problem::StiffnessTopOptProblem{dim,T}; kwargs...) where {dim,T}
-    mesh = problem.ch.dh.grid
-    nnodes = Ferrite.getnnodes(mesh)
-    node_displacements = zeros(T, dim, nnodes)
-    cloaddict = getcloaddict(problem)
-    return _visualize(problem, node_displacements; cloaddict=cloaddict, kwargs...)
 end

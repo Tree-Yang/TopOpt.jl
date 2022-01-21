@@ -46,7 +46,7 @@ TopOpt.setpenalty!(solver, p)
 @show constr(r.minimizer)
 @show maximum(stress(cheqfilter(r.minimizer)))
 topology = cheqfilter(r.minimizer)
-# fig = visualize(problem, solver.u; 
+# fig = visualize(problem, u=solver.u,
 #     topology = topology, default_exagg_scale=0.0, scale_range=10.0)
 # Makie.display(fig)
 
