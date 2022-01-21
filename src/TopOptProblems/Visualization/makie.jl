@@ -2,6 +2,7 @@ using .Makie: Makie
 using LinearAlgebra: norm
 using .Makie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto
 using .Makie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
+using Makie.GeometryBasics
 using GeometryBasics: GLTriangleFace
 using ..TopOptProblems: getcloaddict
 
@@ -87,16 +88,17 @@ function _visualize(
     T = eltype(u)
     nnodes = length(mesh.nodes)
 
+    mesh_cells = mesh.cells
+    nodes = mesh.nodes
+    topology = topology == undef ? ones(T, length(mesh_cells)) : topology
+
     # * initialize the makie scene
-    fig = Figure(; resolution=(1200, 800))
+    fig = Figure(resolution=(1200, 800))
 
     #TODO make this work without creating a Node
     if dim == 2
-        mesh_cells = mesh.cells
         # mesh_cells = mesh.cells[Bool.(round.(Int, topology))]
-        topology = topology == undef ? ones(T, length(mesh_cells)) : topology
-
-        # we need to assign a color to each vertice of each triangle
+        # we need to assign a color to each vertice
         node_alphas = zeros(T, nnodes)
         for i in 1:nnodes
             for (cellid, _) in problem.metadata.node_cells[i]
@@ -118,7 +120,6 @@ function _visualize(
         # ax1.aspect = AxisAspect(1)
         ax1.aspect = DataAspect()
     else
-        nodes = mesh.nodes
 
         # https://jkrumbiegel.github.io/MakieLayout.jl/v0.3/layoutables/#LScene-1
         # https://makie.juliaplots.org/stable/cameras.html#D-Camera
@@ -147,7 +148,21 @@ function _visualize(
     fig[2, 1] = lsgrid.layout
 
     # * undeformed mesh
-    Makie.mesh!(ax1, nodes, mesh_cells; color=undeformed_mesh_color, shading=false)
+    if dim == 2
+        # vector of polygons
+        ps = [Polygon([Point2f0(nodes[nid].x[1], nodes[nid].x[2]) for nid in cell.nodes]) for cell in mesh_cells]
+        Makie.poly!(ps, color = [(undeformed_mesh_color[1],t) for t in topology])
+
+        # iT = eltype(mesh_cells[1].nodes)
+        # node_per_cell = length(mesh_cells[1].nodes)
+        # cell_indices = zeros(iT, length(mesh_cells), node_per_cell)
+        # for (i, cell) in enumerate(mesh_cells)
+        #     cell_indices[i,:] = [nid for nid in cell.nodes]
+        # end
+        # Makie.poly!(Point2f0.([n.x for n in nodes]), cell_indices, color = [(undeformed_mesh_color[1],t) for t in topology])
+    else
+        Makie.mesh!(ax1, nodes, mesh_cells; color=undeformed_mesh_color, shading=false)
+    end
 
     # * deformed mesh
     if norm(u) > eps()
@@ -161,16 +176,6 @@ function _visualize(
         new_nodes = Vector{Ferrite.Node}(undef, length(nodes))
         Makie.mesh!(ax1, exagg_deformed_nodes, mesh_cells; color=deformed_mesh_color)
     end
-
-    # * dot points for deformation nodes
-    # Makie.scatter!(ax1, Point3f0.(getfield.(new_nodes, :x)), markersize = 0.1);
-    # points = Point3f0.(getfield.(nodes, :x))
-    # * deformation vectors
-    # GeometryTypes.Vec{3, Float64}
-    # displacevec = reinterpret(Vec3f0, u, (size(u, 2),))
-    # displacevec = Vec3f0.([u[:,i] for i=1:size(u,2)])
-    # displace = norm.(displacevec)
-    # Makie.arrows!(points, displacevec, linecolor = (:black, 0.3))
 
     # TODO pressure loads?
     # * load vectors
