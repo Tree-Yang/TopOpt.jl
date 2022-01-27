@@ -106,7 +106,7 @@ So we recommend using `GLMakie` backend until you are satisfied, and switch back
 - `topology=undef` : desired topology density vector (dim `n_cells`). If `undef`, assume all cells are included. 
     For display, we apply a transparency of `x[i]` to `cell[i]` to see all the gray-scale cells, not only the black and white ones.
 - `cloaddict=undef` : Dict(node_id => load vector). If `undef`, the dict will be parsed from the problem by `getcloaddict(problem)`.
-- `undeformed_mesh_color=(:black, 1.0)` : color used for displaying the undeformed mesh.
+- `undeformed_mesh_color=dim==2 ? (:black, 1.0) : (:gray, 0.4)` : color used for displaying the undeformed mesh.
 - `cell_colors=undef` : Vector (dim `n_cells`) of a value per cell to show the color map. If this is used, `undeformed_mesh_color` will be ignored.
 - `colormap=ColorSchemes.Spectral_10` : color map used to show `cell_color`. See [catalog](https://juliagraphics.github.io/ColorSchemes.jl/stable/catalogue/) for more options.
 - `cell_color_alpha=undef` : alpha value used to display the cell_color.
@@ -129,11 +129,12 @@ function visualize(
     u=undef,
     topology=undef,
     cloaddict=undef,
-    undeformed_mesh_color=(:black, 1.0),
+    undeformed_mesh_color=dim==2 ? (:black, 1.0) : (:gray, 0.4),
     cell_colors=undef,
     colormap=ColorSchemes.Spectral_10,
     cell_color_alpha=undef,
     deformed_mesh_color=(:cyan, 0.4),
+    display_supports=true,
     vector_arrowsize=1.0,
     vector_linewidth=1.0,
     default_support_scale=1.0,
@@ -172,22 +173,24 @@ function visualize(
     # ax1.title = "TopOpt result"
 
     # * support / load appearance / deformatione exaggeration control
-    lsgrid = labelslidergrid!(
-        fig,
-        ["deformation exaggeration", "support scale", "load scale"],
-        [
-            LinRange(0.0:0.01:exagg_range),
-            LinRange(0.0:0.01:scale_range),
-            LinRange(0.0:0.01:scale_range),
-        ];
-        width=Auto(),
-        # tellwidth = true,
-        # horizontal = false,
-    )
-    set_close_to!(lsgrid.sliders[1], default_exagg_scale)
-    set_close_to!(lsgrid.sliders[2], default_support_scale)
-    set_close_to!(lsgrid.sliders[3], default_load_scale)
-    fig[2, 1] = lsgrid.layout
+    if display_supports
+        lsgrid = labelslidergrid!(
+            fig,
+            ["deformation exaggeration", "support scale", "load scale"],
+            [
+                LinRange(0.0:0.01:exagg_range),
+                LinRange(0.0:0.01:scale_range),
+                LinRange(0.0:0.01:scale_range),
+            ];
+            width=Auto(),
+            # tellwidth = true,
+            # horizontal = false,
+        )
+        set_close_to!(lsgrid.sliders[1], default_exagg_scale)
+        set_close_to!(lsgrid.sliders[2], default_support_scale)
+        set_close_to!(lsgrid.sliders[3], default_load_scale)
+        fig[2, 1] = lsgrid.layout
+    end
 
     # * undeformed mesh
     if dim == 2
@@ -228,74 +231,79 @@ function visualize(
         ps = [Polygon([Point2f0(nodes[nid].x[1], nodes[nid].x[2]) for nid in cell.nodes]) for cell in mesh_cells]
         Makie.poly!(ps, color = poly_colors)
     else
+        if cell_colors !== undef
+            @warn "Per-cell color display in 3D is not supported yet!"
+        end
         mesh_cells = mesh.cells[Bool.(round.(Int, topology))]
         Makie.mesh!(ax1, nodes, mesh_cells; color=undeformed_mesh_color, shading=false)
     end
 
     # * deformed mesh
-    if norm(u) > eps()
-        exagg_deformed_nodes = lift(
-            s -> [
-                Ferrite.Node(Tuple([node.x[j] + s * u[j, i] for j in 1:3])) for
-                (i, node) in enumerate(nodes)
-            ],
-            lsgrid.sliders[1].value,
-        )
-        # new_nodes = Vector{Ferrite.Node}(undef, length(nodes))
-        Makie.mesh!(ax1, exagg_deformed_nodes, mesh_cells; color=deformed_mesh_color)
-    end
-
-    # TODO pressure loads?
-    # * load vectors
-    if cloaddict !== undef
-        if length(cloaddict) > 0
-            loaded_nodes = Point3f0.(nodes[node_ind].x for (node_ind, _) in cloaddict)
-            Makie.arrows!(
-                ax1,
-                loaded_nodes,
-                lift(
-                    s -> Vec3f0.(s .* load_vec for (_, load_vec) in cloaddict),
-                    lsgrid.sliders[3].value,
-                );
-                linecolor=:purple,
-                arrowcolor=:purple,
-                arrowsize=vector_arrowsize,
-                linewidth=vector_linewidth,
+    if display_supports
+        if norm(u) > eps()
+            exagg_deformed_nodes = lift(
+                s -> [
+                    Ferrite.Node(Tuple([node.x[j] + s * u[j, i] for j in 1:3])) for
+                    (i, node) in enumerate(nodes)
+                ],
+                lsgrid.sliders[1].value,
             )
-            Makie.scatter!(ax1, loaded_nodes) #, markersize = lift(s -> s * 3, lsgrid.sliders[2].value))
+            # new_nodes = Vector{Ferrite.Node}(undef, length(nodes))
+            Makie.mesh!(ax1, exagg_deformed_nodes, mesh_cells; color=deformed_mesh_color)
         end
-    end
 
-    # * support vectors
-    for (nodeset_name, node_ids) in mesh.nodesets
-        vectors = []
-        if occursin("fixed_u1", nodeset_name)
-            push!(vectors, [1.0, 0.0, 0.0])
-        elseif occursin("fixed_u2", nodeset_name)
-            push!(vectors, [0.0, 1.0, 0.0])
-        elseif occursin("fixed_u3", nodeset_name)
-            push!(vectors, [0.0, 0.0, 1.0])
-        elseif occursin("fixed_all", nodeset_name)
-            push!(vectors, [1.0, 0.0, 0.0])
-            push!(vectors, [0.0, 1.0, 0.0])
-            push!(vectors, [0.0, 0.0, 1.0])
-        else
-            continue
+        # TODO pressure loads?
+        # * load vectors
+        if cloaddict !== undef
+            if length(cloaddict) > 0
+                loaded_nodes = Point3f0.(nodes[node_ind].x for (node_ind, _) in cloaddict)
+                Makie.arrows!(
+                    ax1,
+                    loaded_nodes,
+                    lift(
+                        s -> Vec3f0.(s .* load_vec for (_, load_vec) in cloaddict),
+                        lsgrid.sliders[3].value,
+                    );
+                    linecolor=:purple,
+                    arrowcolor=:purple,
+                    arrowsize=vector_arrowsize,
+                    linewidth=vector_linewidth,
+                )
+                Makie.scatter!(ax1, loaded_nodes) #, markersize = lift(s -> s * 3, lsgrid.sliders[2].value))
+            end
         end
-        fixed_nodes = Point3f0.(nodes[node_ind].x for node_ind in node_ids)
-        for v in vectors
-            Makie.arrows!(
-                ax1,
-                fixed_nodes,
-                lift(s -> [Vec3f0(s .* v) for nid in node_ids], lsgrid.sliders[2].value);
-                linecolor=:orange,
-                arrowcolor=:orange,
-                arrowsize=vector_arrowsize,
-                linewidth=vector_linewidth,
-            )
+
+        # * support vectors
+        for (nodeset_name, node_ids) in mesh.nodesets
+            vectors = []
+            if occursin("fixed_u1", nodeset_name)
+                push!(vectors, [1.0, 0.0, 0.0])
+            elseif occursin("fixed_u2", nodeset_name)
+                push!(vectors, [0.0, 1.0, 0.0])
+            elseif occursin("fixed_u3", nodeset_name)
+                push!(vectors, [0.0, 0.0, 1.0])
+            elseif occursin("fixed_all", nodeset_name)
+                push!(vectors, [1.0, 0.0, 0.0])
+                push!(vectors, [0.0, 1.0, 0.0])
+                push!(vectors, [0.0, 0.0, 1.0])
+            else
+                continue
+            end
+            fixed_nodes = Point3f0.(nodes[node_ind].x for node_ind in node_ids)
+            for v in vectors
+                Makie.arrows!(
+                    ax1,
+                    fixed_nodes,
+                    lift(s -> [Vec3f0(s .* v) for nid in node_ids], lsgrid.sliders[2].value);
+                    linecolor=:orange,
+                    arrowcolor=:orange,
+                    arrowsize=vector_arrowsize,
+                    linewidth=vector_linewidth,
+                )
+            end
+            Makie.scatter!(ax1, fixed_nodes) #, markersize = lift(s -> s * 3, lsgrid.sliders[1].value))
         end
-        Makie.scatter!(ax1, fixed_nodes) #, markersize = lift(s -> s * 3, lsgrid.sliders[1].value))
-    end
+    end # end if display_supports
 
     return fig
 end

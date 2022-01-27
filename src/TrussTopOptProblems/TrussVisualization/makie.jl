@@ -1,28 +1,18 @@
 using .Makie: Makie
 using .Makie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto, linesegments!, Point2f0
-using .Makie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
+using Makie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
 
 using ...TopOpt.TopOptProblems: getdim
 using ..TrussTopOptProblems: TrussProblem, get_fixities_node_set_name
 using Ferrite
 using LinearAlgebra: norm
 
-"""
-    scene, layout = draw_truss_problem(problem; topology=result.topology)
-"""
-# function visualize(problem::TrussProblem; kwargs...)
-#     scene, layout = layoutscene() #resolution = (1200, 900)
-#     draw_truss_problem!(scene, layout, problem; kwargs...)
-#     display(scene)
-#     return scene, layout
-# end
-
 function visualize(
-    problem::TrussProblem,
-    u;
-    topology=nothing,
-    # stress=nothing, 
+    problem::TrussProblem{xdim, T};
+    u=undef,
+    topology=undef,
     undeformed_mesh_color=(:gray, 1.0),
+    cell_colors=undef,
     deformed_mesh_color=(:cyan, 0.4),
     vector_arrowsize=0.3,
     vector_linewidth=1.0,
@@ -43,12 +33,13 @@ function visualize(
 
     if topology !== undef
         @assert(ncells == length(topology))
+        # linesegment's color is interpolated by color attributs of its two end points
         a = reshape([topology topology]', 2 * ncells)
         # a ./= maximum(a)
     else
         a = ones(2 * ncells)
     end
-    # if stress !== nothing
+    # if cell_colors !== undef
     #     @assert(ncells == length(stress))
     #     q_color = Array{RGBAf0, 1}(undef, length(stress))
     #     for i=1:ncells
