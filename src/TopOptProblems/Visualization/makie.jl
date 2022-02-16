@@ -147,7 +147,7 @@ function visualize(
     node_dofs = problem.metadata.node_dofs
     nnodes = Ferrite.getnnodes(mesh)
 
-    u = u===undef ? zeros(T, dim, nnodes) : reshape(u[node_dofs], dim, nnodes)
+    given_u = u!==undef
     cloaddict = cloaddict===undef ? getcloaddict(problem) : cloaddict
 
     mesh_cells = mesh.cells
@@ -174,22 +174,30 @@ function visualize(
 
     # * support / load appearance / deformatione exaggeration control
     if display_supports
-        lsgrid = labelslidergrid!(
+        condition_lsgrid = labelslidergrid!(
             fig,
-            ["deformation exaggeration", "support scale", "load scale"],
+            ["support scale", "load scale"],
             [
-                LinRange(0.0:0.01:exagg_range),
                 LinRange(0.0:0.01:scale_range),
                 LinRange(0.0:0.01:scale_range),
             ];
             width=Auto(),
-            # tellwidth = true,
-            # horizontal = false,
         )
-        set_close_to!(lsgrid.sliders[1], default_exagg_scale)
-        set_close_to!(lsgrid.sliders[2], default_support_scale)
-        set_close_to!(lsgrid.sliders[3], default_load_scale)
-        fig[2, 1] = lsgrid.layout
+        set_close_to!(condition_lsgrid.sliders[1], default_support_scale)
+        set_close_to!(condition_lsgrid.sliders[2], default_load_scale)
+        fig[2, 1] = condition_lsgrid.layout
+    end
+    if given_u
+        deform_lsgrid = labelslidergrid!(
+            fig,
+            ["deformation exaggeration",],
+            [
+                LinRange(0.0:0.01:exagg_range),
+            ];
+            width=Auto(),
+        )
+        set_close_to!(deform_lsgrid.sliders[1], default_exagg_scale)
+        fig[3, 1] = deform_lsgrid.layout
     end
 
     # * undeformed mesh
@@ -198,7 +206,6 @@ function visualize(
         for (i, node) in enumerate(mesh.nodes)
             nodes[i] = Ferrite.Node((node.x[1], node.x[2], zero(T)))
         end
-        u = [u; zeros(T, 1, nnodes)]
 
         # we need to assign a color to each vertice
         if cell_colors === undef
@@ -239,19 +246,23 @@ function visualize(
     end
 
     # * deformed mesh
-    if display_supports
-        if norm(u) > eps()
-            exagg_deformed_nodes = lift(
-                s -> [
-                    Ferrite.Node(Tuple([node.x[j] + s * u[j, i] for j in 1:3])) for
-                    (i, node) in enumerate(nodes)
-                ],
-                lsgrid.sliders[1].value,
-            )
-            # new_nodes = Vector{Ferrite.Node}(undef, length(nodes))
-            Makie.mesh!(ax1, exagg_deformed_nodes, mesh_cells; color=deformed_mesh_color)
+    if given_u
+        u = reshape(u[node_dofs], dim, nnodes)
+        if dim == 2
+            u = [u; zeros(T, 1, nnodes)]
         end
+        exagg_deformed_nodes = lift(
+            s -> [
+                Ferrite.Node(Tuple([node.x[j] + s * u[j, i] for j in 1:3])) for
+                (i, node) in enumerate(nodes)
+            ],
+            deform_lsgrid.sliders[1].value,
+        )
+        # new_nodes = Vector{Ferrite.Node}(undef, length(nodes))
+        Makie.mesh!(ax1, exagg_deformed_nodes, mesh_cells; color=deformed_mesh_color)
+    end
 
+    if display_supports
         # TODO pressure loads?
         # * load vectors
         if cloaddict !== undef
@@ -262,7 +273,7 @@ function visualize(
                     loaded_nodes,
                     lift(
                         s -> Vec3f0.(s .* load_vec for (_, load_vec) in cloaddict),
-                        lsgrid.sliders[3].value,
+                        condition_lsgrid.sliders[1].value,
                     );
                     linecolor=:purple,
                     arrowcolor=:purple,
@@ -294,7 +305,7 @@ function visualize(
                 Makie.arrows!(
                     ax1,
                     fixed_nodes,
-                    lift(s -> [Vec3f0(s .* v) for nid in node_ids], lsgrid.sliders[2].value);
+                    lift(s -> [Vec3f0(s .* v) for nid in node_ids], condition_lsgrid.sliders[2].value);
                     linecolor=:orange,
                     arrowcolor=:orange,
                     arrowsize=vector_arrowsize,
