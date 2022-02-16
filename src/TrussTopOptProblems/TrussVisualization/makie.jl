@@ -1,6 +1,6 @@
-using .Makie: Makie
-using .Makie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto, linesegments!, Point2f0
-using Makie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
+using .GLMakie: Makie
+using .GLMakie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto, linesegments!, Point2f0
+using GLMakie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
 
 using ...TopOpt.TopOptProblems: getdim
 using ..TrussTopOptProblems: TrussProblem, get_fixities_node_set_name

@@ -1,8 +1,8 @@
-using .Makie: Makie
+using .GLMakie: Makie
 using LinearAlgebra: norm
-using .Makie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto
-using .Makie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
-using Makie.GeometryBasics
+using .GLMakie: lift, cam3d!, Point3f0, Vec3f0, Figure, Auto
+using .GLMakie: DataAspect, Axis, labelslidergrid!, set_close_to!, labelslider!, LScene
+using GLMakie.GeometryBasics
 using ColorSchemes
 using GeometryBasics: GLTriangleFace
 using ..TopOptProblems: getcloaddict
